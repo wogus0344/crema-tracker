@@ -1,0 +1,36 @@
+name: Daily Crema Index 6M Data Update
+
+on:
+  schedule:
+    - cron: '0 22 * * 1-5' # 매일 07:00 KST (화~토, 미국 정규장 마감 직후 자동 실행)
+  workflow_dispatch: # GitHub 웹/모바일에서 원할 때 수동으로 데이터 갱신 실행 가능
+
+permissions:
+  contents: write
+
+jobs:
+  update-crema-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Python 3.11 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 필수 패키지 설치
+        run: pip install yfinance pandas numpy requests
+
+      - name: 최근 6개월 일봉 및 크레마 지수 산출·주입
+        run: python update_crema_data.py
+
+      - name: 변경된 데이터 커밋 & 푸시
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add index.html crema_data.json
+          git diff --staged --quiet || git commit -m "chore: update Crema Index 6M rolling data"
+          git push
