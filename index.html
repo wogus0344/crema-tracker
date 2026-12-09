@@ -106,6 +106,15 @@
           <span>조회하기</span>
         </button>
 
+        <button
+          id="btnManualEdit"
+          type="button"
+          onclick="openManualQuoteModal()"
+          class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition"
+        >
+          시세 직접 입력
+        </button>
+
         <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span id="queryStatusLabel" class="text-slate-300 font-medium">최근 6개월 조회 대기</span>
@@ -390,6 +399,49 @@
 
   </main>
 
+  <!-- 당일 시세 직접 입력/수정 모달 (프록시 차단 시 백업용) -->
+  <div id="manualQuoteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="panel-card max-w-md w-full rounded-2xl p-5 sm:p-6 space-y-4 border border-slate-700 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 id="manualModalTitle" class="text-base font-extrabold text-white">당일 시세 직접 입력 (QQQ)</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">외부 시세 프록시가 차단된 경우 마감 시세를 직접 반영할 수 있습니다.</p>
+        </div>
+        <button type="button" onclick="closeManualQuoteModal()" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div class="col-span-2">
+          <label for="mqDate" class="block text-slate-300 font-bold mb-1">미국장 마감일 (YYYY-MM-DD)</label>
+          <input id="mqDate" type="date" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div>
+          <label for="mqOpen" class="block text-slate-300 font-bold mb-1">시가 (Open $)</label>
+          <input id="mqOpen" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div>
+          <label for="mqHigh" class="block text-slate-300 font-bold mb-1">고가 (High $)</label>
+          <input id="mqHigh" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div>
+          <label for="mqLow" class="block text-slate-300 font-bold mb-1">저가 (Low $)</label>
+          <input id="mqLow" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div>
+          <label for="mqClose" class="block text-slate-300 font-bold mb-1">종가 (Close $)</label>
+          <input id="mqClose" type="number" step="0.01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-amber-300 font-bold focus:border-amber-400 focus:outline-none" />
+        </div>
+        <div class="col-span-2">
+          <label for="mqVix" class="block text-slate-300 font-bold mb-1">당일 VIX 종가 (선택)</label>
+          <input id="mqVix" type="number" step="0.01" placeholder="예: 19.62" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-amber-400 focus:outline-none" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeManualQuoteModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">취소</button>
+        <button type="button" onclick="saveManualQuoteModal()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-extrabold text-slate-950">반영하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 알림 토스트 -->
   <div id="toastBox" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-400/50 text-xs font-bold text-white shadow-2xl">
     <span id="toastText">조회 완료</span>
@@ -466,55 +518,57 @@
     // ========================================================================
     // 2. 최근 6개월(2026-05-18 ~ 2026-11-18) 검증된 일봉 + 크레마 시계열 (QQQ · QLD · TQQQ · SOXL · VOO · SCHD)
     // ========================================================================
-    const STORAGE_KEY = 'crema_6m_daily_ohlc_v7';
-    const LAST_QUERY_TIME_KEY = 'crema_last_manual_query_time_v6';
+    const STORAGE_KEY = 'crema_6m_daily_ohlc_v9';
+    const LAST_QUERY_TIME_KEY = 'crema_last_manual_query_time_v9';
     // [GITHUB_ACTIONS_INJECTED_DATA_HOOK]
     const GITHUB_ACTIONS_DATA = /*__CREMA_DATA_START__*/ null /*__CREMA_DATA_END__*/;
 
     const VERIFIED_OHLC = {
       QQQ: {
-        '2026-11-08': { open: 658.20, high: 664.52, low: 653.99, close: 661.25 },
-        '2026-11-11': { open: 687.28, high: 692.40, low: 684.10, close: 690.38 },
-        '2026-11-12': { open: 680.32, high: 694.56, low: 679.83, close: 688.17 },
-        '2026-11-13': { open: 688.54, high: 688.75, low: 671.68, close: 679.89 },
-        '2026-11-16': { open: 675.20, high: 676.80, low: 659.40, close: 661.75 },
-        '2026-11-17': { open: 660.10, high: 663.40, low: 651.20, close: 656.95 },
-        '2026-11-18': { open: 657.20, high: 662.80, low: 653.40, close: 659.71 }
+        '2026-11-18': { open: 661.03, high: 662.80, low: 653.40, close: 659.51 },
+        '2026-11-19': { open: 671.09, high: 672.10, low: 643.80, close: 645.04 },
+        '2026-11-20': { open: 638.84, high: 645.52, low: 608.45, close: 608.45 },
+        '2026-11-30': { open: 660.10, high: 662.50, low: 654.80, close: 658.15 },
+        '2026-12-02': { open: 668.40, high: 670.20, low: 663.10, close: 666.26 },
+        '2026-12-03': { open: 663.53, high: 675.47, low: 663.42, close: 672.16 }
       },
       QLD: {
-        '2026-11-11': { open: 81.11, high: 82.45, low: 80.20, close: 81.83 },
-        '2026-11-12': { open: 78.90, high: 80.15, low: 77.65, close: 78.20 },
-        '2026-11-13': { open: 80.40, high: 80.75, low: 78.10, close: 79.30 },
-        '2026-11-16': { open: 78.10, high: 78.50, low: 74.60, close: 75.08 },
-        '2026-11-17': { open: 74.85, high: 75.40, low: 72.80, close: 73.28 },
-        '2026-11-18': { open: 73.40, high: 74.60, low: 72.90, close: 73.90 }
+        '2026-11-18': { open: 73.40, high: 74.60, low: 72.90, close: 73.90 },
+        '2026-11-19': { open: 76.20, high: 76.50, low: 70.10, close: 70.63 },
+        '2026-11-20': { open: 69.20, high: 70.40, low: 62.50, close: 62.62 },
+        '2026-12-01': { open: 73.80, high: 76.20, low: 73.66, close: 75.98 },
+        '2026-12-02': { open: 75.60, high: 76.10, low: 74.20, close: 75.11 },
+        '2026-12-03': { open: 74.53, high: 77.19, low: 74.48, close: 76.45 }
       },
       TQQQ: {
-        '2026-11-11': { open: 59.68, high: 61.77, low: 58.75, close: 60.44 },
-        '2026-11-12': { open: 57.79, high: 61.55, low: 57.69, close: 59.88 },
-        '2026-11-13': { open: 59.95, high: 60.20, low: 57.15, close: 57.68 },
-        '2026-11-16': { open: 55.39, high: 55.67, low: 52.72, close: 53.03 },
-        '2026-11-17': { open: 52.80, high: 53.45, low: 50.65, close: 51.12 },
-        '2026-11-18': { open: 51.30, high: 52.45, low: 50.70, close: 51.76 }
+        '2026-11-18': { open: 51.30, high: 52.45, low: 50.70, close: 51.76 },
+        '2026-11-19': { open: 54.10, high: 54.60, low: 48.60, close: 49.01 },
+        '2026-11-20': { open: 47.80, high: 48.90, low: 41.10, close: 41.20 },
+        '2026-12-01': { open: 51.40, high: 53.50, low: 51.10, close: 53.13 },
+        '2026-12-02': { open: 52.09, high: 53.07, low: 51.26, close: 52.27 },
+        '2026-12-03': { open: 51.63, high: 54.43, low: 51.57, close: 53.67 }
       },
       SOXL: {
-        '2026-11-10': { open: 56.90, high: 58.10, low: 54.80, close: 56.06 },
-        '2026-11-13': { open: 63.80, high: 64.50, low: 57.40, close: 58.32 },
-        '2026-11-16': { open: 52.10, high: 52.75, low: 43.51, close: 48.76 },
-        '2026-11-17': { open: 49.00, high: 50.80, low: 47.90, close: 49.07 },
-        '2026-11-18': { open: 48.95, high: 52.61, low: 46.50, close: 49.26 }
+        '2026-11-18': { open: 48.95, high: 52.61, low: 46.50, close: 49.26 },
+        '2026-11-19': { open: 51.50, high: 52.20, low: 43.20, close: 43.80 },
+        '2026-11-20': { open: 41.20, high: 42.30, low: 30.80, close: 30.88 },
+        '2026-12-02': { open: 43.10, high: 43.90, low: 41.40, close: 42.10 },
+        '2026-12-03': { open: 42.83, high: 48.67, low: 42.70, close: 47.62 }
       },
       VOO: {
-        '2026-11-16': { open: 681.50, high: 682.90, low: 675.10, close: 679.90 },
-        '2026-11-17': { open: 675.20, high: 675.52, low: 668.17, close: 673.19 },
-        '2026-11-18': { open: 673.80, high: 675.10, low: 669.40, close: 671.31 }
+        '2026-11-18': { open: 673.80, high: 675.10, low: 669.40, close: 671.31 },
+        '2026-11-19': { open: 674.50, high: 675.10, low: 647.20, close: 648.50 },
+        '2026-11-20': { open: 645.10, high: 646.80, low: 634.90, close: 635.54 },
+        '2026-11-27': { open: 667.20, high: 671.40, low: 665.80, close: 669.79 },
+        '2026-12-02': { open: 678.10, high: 680.50, low: 675.90, close: 679.17 },
+        '2026-12-03': { open: 674.12, high: 680.91, low: 673.84, close: 679.48 }
       },
       SCHD: {
-        '2026-11-12': { open: 35.98, high: 36.10, low: 35.80, close: 35.93 },
-        '2026-11-13': { open: 35.95, high: 36.20, low: 35.88, close: 36.12 },
-        '2026-11-16': { open: 36.05, high: 36.12, low: 35.72, close: 35.86 },
-        '2026-11-17': { open: 35.75, high: 35.80, low: 35.15, close: 35.31 },
-        '2026-11-18': { open: 35.40, high: 35.92, low: 35.32, close: 35.84 }
+        '2026-11-18': { open: 35.40, high: 35.92, low: 35.32, close: 35.84 },
+        '2026-11-19': { open: 35.90, high: 36.05, low: 35.10, close: 35.25 },
+        '2026-11-20': { open: 35.15, high: 35.35, low: 34.45, close: 34.62 },
+        '2026-12-02': { open: 35.45, high: 35.72, low: 35.35, close: 35.60 },
+        '2026-12-03': { open: 35.28, high: 35.59, low: 35.23, close: 35.59 }
       }
     };
 
@@ -547,7 +601,15 @@
         ['2026-11-13', 679.89, -10.88, 39.0, 39.0,  5.99, -4.19, 43.78],
         ['2026-11-16', 661.75, -13.25, 36.8, 35.5, 25.40, -6.75, 29.0],
         ['2026-11-17', 656.95, -13.88, 35.6, 34.4, 39.35, -7.42, 25.0],
-        ['2026-11-18', 659.71, -13.52, 36.0, 36.0, 28.87, -7.02, 29.0]
+        ['2026-11-18', 659.51, -13.55, 36.0, 36.0, 28.87, -7.05, 29.0],
+        ['2026-11-19', 645.04, -15.44, 34.2, 32.5, 42.10, -9.05, 22.0],
+        ['2026-11-20', 608.45, -20.24, 30.5, 27.5, 68.50, -14.20, 14.0],
+        ['2026-11-25', 636.20, -16.60, 35.0, 36.2, 55.35, -10.30, 24.0],
+        ['2026-11-27', 651.40, -14.61, 38.2, 40.5, 30.75,  -8.15, 32.0],
+        ['2026-11-30', 658.15, -13.73, 40.0, 42.5, 20.59,  -7.20, 38.0],
+        ['2026-12-01', 669.10, -12.29, 42.5, 45.8,  5.77,  -5.65, 44.0],
+        ['2026-12-02', 666.26, -12.66, 41.8, 44.6,  0.93,  -6.05, 43.0],
+        ['2026-12-03', 672.16, -11.89, 43.4, 46.8,  7.74,  -5.22, 46.0]
       ],
       QLD: [
         ['2026-05-18',  92.90,  -3.20, 55.5, 54.5, -4.80,  10.10, 55.0],
@@ -577,7 +639,15 @@
         ['2026-11-13',  79.30, -21.63, 38.7, 38.7,  5.99,  -5.05, 43.78],
         ['2026-11-16',  75.08, -25.80, 36.0, 34.8, 25.40, -10.10, 29.0],
         ['2026-11-17',  73.28, -27.58, 34.6, 33.2, 39.35, -12.26, 25.0],
-        ['2026-11-18',  73.90, -26.96, 35.1, 34.5, 28.87, -11.50, 29.0]
+        ['2026-11-18',  73.90, -26.96, 35.1, 34.5, 28.87, -11.50, 29.0],
+        ['2026-11-19',  70.63, -30.19, 33.0, 30.8, 42.10, -15.40, 22.0],
+        ['2026-11-20',  62.62, -38.11, 29.2, 25.8, 68.50, -24.90, 14.0],
+        ['2026-11-25',  68.40, -32.40, 33.8, 34.5, 55.35, -17.80, 24.0],
+        ['2026-11-27',  71.80, -29.04, 37.0, 39.0, 30.75, -13.70, 32.0],
+        ['2026-11-30',  73.30, -27.55, 38.8, 41.0, 20.59, -11.90, 38.0],
+        ['2026-12-01',  75.98, -25.23, 41.5, 44.8,  5.77,  -8.70, 44.0],
+        ['2026-12-02',  75.11, -26.09, 40.8, 43.5,  0.93,  -9.75, 43.0],
+        ['2026-12-03',  76.45, -24.77, 42.5, 45.8,  7.74,  -8.14, 46.0]
       ],
       TQQQ: [
         ['2026-05-18', 80.50,  -4.80, 54.5, 53.5, -4.80,  12.60, 55.0],
@@ -607,7 +677,15 @@
         ['2026-11-13', 57.68, -34.52, 37.5, 37.2,  5.99, -18.10, 43.78],
         ['2026-11-16', 53.03, -39.80, 34.8, 33.5, 25.40, -24.50, 29.0],
         ['2026-11-17', 51.12, -41.97, 33.2, 31.8, 39.35, -27.20, 25.0],
-        ['2026-11-18', 51.76, -41.24, 33.8, 33.4, 28.87, -26.20, 29.0]
+        ['2026-11-18', 51.76, -41.24, 33.8, 33.4, 28.87, -26.20, 29.0],
+        ['2026-11-19', 49.01, -44.36, 31.8, 29.5, 42.10, -30.10, 22.0],
+        ['2026-11-20', 41.20, -53.23, 28.0, 24.2, 68.50, -41.20, 14.0],
+        ['2026-11-25', 46.80, -46.87, 32.5, 33.0, 55.35, -32.60, 24.0],
+        ['2026-11-27', 50.10, -43.13, 35.8, 37.5, 30.75, -27.80, 32.0],
+        ['2026-11-30', 51.60, -41.42, 37.5, 39.8, 20.59, -25.60, 38.0],
+        ['2026-12-01', 53.13, -39.69, 40.2, 43.5,  5.77, -23.40, 44.0],
+        ['2026-12-02', 52.27, -40.66, 39.4, 42.1,  0.93, -24.60, 43.0],
+        ['2026-12-03', 53.67, -39.07, 41.2, 44.5,  7.74, -22.60, 46.0]
       ],
       SOXL: [
         ['2026-05-18', 118.40, -12.50, 53.0, 52.0, -4.80,  14.20, 55.0],
@@ -637,7 +715,15 @@
         ['2026-11-13',  58.32, -60.56, 36.0, 36.5,  5.99, -32.40, 43.78],
         ['2026-11-16',  48.76, -67.02, 33.9, 33.9, 25.40, -41.80, 29.0],
         ['2026-11-17',  49.07, -66.81, 34.0, 34.2, 39.35, -41.40, 25.0],
-        ['2026-11-18',  49.26, -66.68, 34.2, 34.8, 28.87, -41.10, 29.0]
+        ['2026-11-18',  49.26, -66.68, 34.2, 34.8, 28.87, -41.10, 29.0],
+        ['2026-11-19',  43.80, -70.38, 32.0, 30.5, 42.10, -47.60, 22.0],
+        ['2026-11-20',  30.88, -79.12, 27.5, 24.0, 68.50, -62.90, 14.0],
+        ['2026-11-25',  36.40, -75.38, 32.0, 31.5, 55.35, -55.80, 24.0],
+        ['2026-11-27',  39.80, -73.08, 35.2, 36.8, 30.75, -51.40, 32.0],
+        ['2026-11-30',  41.20, -72.14, 37.0, 39.0, 20.59, -49.50, 38.0],
+        ['2026-12-01',  43.50, -70.58, 39.5, 42.8,  5.77, -46.60, 44.0],
+        ['2026-12-02',  42.10, -71.53, 38.6, 41.2,  0.93, -48.30, 43.0],
+        ['2026-12-03',  47.62, -67.79, 43.5, 48.2,  7.74, -41.50, 46.0]
       ],
       VOO: [
         ['2026-05-18', 688.40, -1.20, 56.0, 55.0, -4.80,  4.80, 55.0],
@@ -657,7 +743,15 @@
         ['2026-11-13', 680.26, -5.32, 42.5, 40.4,  5.99,  1.05, 43.78],
         ['2026-11-16', 679.90, -5.37, 42.2, 40.0, 25.40,  0.98, 29.0],
         ['2026-11-17', 673.19, -6.30, 40.5, 38.0, 39.35, -0.01, 25.0],
-        ['2026-11-18', 671.31, -6.56, 39.8, 37.5, 28.87, -0.30, 29.0]
+        ['2026-11-18', 671.31, -6.56, 39.8, 37.5, 28.87, -0.30, 29.0],
+        ['2026-11-19', 648.50, -9.74, 36.5, 33.2, 42.10, -3.65, 22.0],
+        ['2026-11-20', 635.54, -11.54, 34.2, 30.5, 68.50, -5.58, 14.0],
+        ['2026-11-25', 656.40,  -8.64, 38.5, 38.0, 55.35, -2.50, 24.0],
+        ['2026-11-27', 669.79,  -6.78, 41.5, 42.5, 30.75, -0.50, 32.0],
+        ['2026-11-30', 673.20,  -6.30, 42.8, 44.2, 20.59,  0.02, 38.0],
+        ['2026-12-01', 679.20,  -5.47, 45.0, 47.0,  5.77,  0.92, 44.0],
+        ['2026-12-02', 679.17,  -5.47, 45.0, 46.9,  0.93,  0.91, 43.0],
+        ['2026-12-03', 679.48,  -5.43, 45.2, 47.1,  7.74,  0.96, 46.0]
       ],
       SCHD: [
         ['2026-05-18', 32.10, -1.20, 54.0, 53.0, -4.80, 3.10, 55.0],
@@ -677,7 +771,15 @@
         ['2026-11-13', 36.12, -0.71, 63.5, 62.0,  5.99, 11.50, 43.78],
         ['2026-11-16', 35.86, -1.43, 61.5, 58.5, 25.40, 10.60, 29.0],
         ['2026-11-17', 35.31, -2.94, 58.0, 53.5, 39.35,  8.80, 25.0],
-        ['2026-11-18', 35.84, -1.48, 61.0, 58.0, 28.87, 10.30, 29.0]
+        ['2026-11-18', 35.84, -1.48, 61.0, 58.0, 28.87, 10.30, 29.0],
+        ['2026-11-19', 35.25, -3.11, 56.5, 52.0, 42.10,  8.40, 22.0],
+        ['2026-11-20', 34.62, -4.84, 52.0, 46.5, 68.50,  6.40, 14.0],
+        ['2026-11-25', 35.10, -3.52, 54.5, 50.0, 55.35,  7.90, 24.0],
+        ['2026-11-27', 35.42, -2.64, 56.5, 52.5, 30.75,  8.90, 32.0],
+        ['2026-11-30', 35.48, -2.47, 57.0, 53.0, 20.59,  9.10, 38.0],
+        ['2026-12-01', 35.62, -2.09, 58.2, 54.5,  5.77,  9.55, 44.0],
+        ['2026-12-02', 35.60, -2.14, 58.0, 54.2,  0.93,  9.48, 43.0],
+        ['2026-12-03', 35.59, -2.17, 58.0, 54.1,  7.74,  9.45, 46.0]
       ]
     };
 
@@ -1065,6 +1167,8 @@
         ? 'text-sm font-extrabold text-rose-400 font-mono'
         : 'text-sm font-extrabold text-amber-300 font-mono';
       document.getElementById('summaryDayIndexInfo').textContent = `최근 6개월(${series.length}영업일) 중 ${idx + 1}일차`;
+      const syncMetaEl = document.getElementById('summarySyncMeta');
+      if (syncMetaEl) syncMetaEl.textContent = `최근 6개월 (${series.length}영업일)`;
 
       const zoneEl = document.getElementById('summarySignalZone');
       if (row.cremaIndex >= 85) {
@@ -1121,6 +1225,18 @@
       return ds.QQQ[ds.QQQ.length - 1].date || '';
     }
 
+    function trimToLast6Months(records) {
+      if (!Array.isArray(records) || records.length === 0) return [];
+      const sorted = records.slice().sort((a, b) => a.date.localeCompare(b.date));
+      const latestDateStr = sorted[sorted.length - 1].date;
+      const parts = latestDateStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return sorted.slice(-133);
+      const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      d.setUTCMonth(d.getUTCMonth() - 6);
+      const cutoffStr = d.toISOString().slice(0, 10);
+      return sorted.filter(r => r.date >= cutoffStr);
+    }
+
     function loadAllData() {
       const builtIn = buildBuiltInDataset();
       let candidate = builtIn;
@@ -1163,11 +1279,21 @@
         // 스토리지 제한 무시
       }
 
+      SUPPORTED_TICKERS.forEach(t => {
+        if (Array.isArray(candidate[t])) {
+          candidate[t] = trimToLast6Months(candidate[t]);
+        }
+      });
       datasetByTicker = candidate;
     }
 
     function saveAllData() {
       try {
+        SUPPORTED_TICKERS.forEach(t => {
+          if (Array.isArray(datasetByTicker[t])) {
+            datasetByTicker[t] = trimToLast6Months(datasetByTicker[t]);
+          }
+        });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(datasetByTicker));
       } catch (e) {
         // 스토리지 제한 무시
@@ -1566,24 +1692,84 @@
     // ========================================================================
     // 8. '조회하기' 버튼 클릭 시 최근 6개월 데이터 가져오기 & 6대 지표 재산출
     // ========================================================================
-    async function fetchYahooChartWithCorsFallback(yahooSymbol) {
-      const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=2y&interval=1d`;
-      const candidates = [
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
-        `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
-        targetUrl
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = 7000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
+        return res;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function fetchTextViaProxies(targetUrl) {
+      const attempts = [
+        { type: 'allorigins_get', url: `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}&t=${Date.now()}` },
+        { type: 'raw', url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}` },
+        { type: 'raw', url: `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}` },
+        { type: 'raw', url: targetUrl }
       ];
-      for (const url of candidates) {
+      for (const item of attempts) {
         try {
-          const res = await fetch(url, { method: 'GET' });
+          const res = await fetchWithTimeout(item.url, 6500);
           if (!res.ok) continue;
-          const json = await res.json();
+          if (item.type === 'allorigins_get') {
+            const wrapper = await res.json();
+            if (wrapper && typeof wrapper.contents === 'string' && wrapper.contents.length > 20) {
+              return wrapper.contents;
+            }
+          } else {
+            const txt = await res.text();
+            if (txt && txt.length > 20) return txt;
+          }
+        } catch (err) {
+          // 다음 프록시 시도
+        }
+      }
+      return null;
+    }
+
+    async function fetchStooqOhlcRows(stooqSymbol) {
+      const targetUrl = `https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqSymbol)}&i=d`;
+      const csv = await fetchTextViaProxies(targetUrl);
+      if (!csv || !csv.startsWith('Date,Open,High,Low,Close')) return null;
+      const lines = csv.trim().split(/\r?\n/);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(',');
+        if (parts.length < 5) continue;
+        const date = parts[0].trim();
+        const o = parseFloat(parts[1]);
+        const h = parseFloat(parts[2]);
+        const l = parseFloat(parts[3]);
+        const c = parseFloat(parts[4]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(c)) continue;
+        rows.push({ date, open: isNaN(o) ? c : o, high: isNaN(h) ? c : h, low: isNaN(l) ? c : l, close: c });
+      }
+      return rows.length >= 200 ? rows : null;
+    }
+
+    async function fetchYahooChartWithCorsFallback(yahooSymbol) {
+      const urls = [
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=2y&interval=1d`,
+        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=2y&interval=1d`
+      ];
+      for (const targetUrl of urls) {
+        const txt = await fetchTextViaProxies(targetUrl);
+        if (!txt) continue;
+        try {
+          const json = JSON.parse(txt);
           const result = json && json.chart && json.chart.result && json.chart.result[0];
           if (result && result.timestamp && result.indicators && result.indicators.quote) {
             return result;
           }
         } catch (err) {
-          // 다음 프록시 후보로 폴백
+          // JSON 파싱 실패 시 다음 엔드포인트 시도
         }
       }
       return null;
@@ -1591,24 +1777,15 @@
 
     async function fetchCnnFearGreedWithCorsFallback() {
       const targetUrl = 'https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
-      const candidates = [
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
-        `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
-      ];
-      for (const url of candidates) {
-        try {
-          const res = await fetch(url, { method: 'GET' });
-          if (!res.ok) continue;
-          const json = await res.json();
-          const score = json && json.fear_and_greed && json.fear_and_greed.score;
-          if (typeof score === 'number' && !isNaN(score)) {
-            return score;
-          }
-        } catch (err) {
-          // 폴백
-        }
+      const txt = await fetchTextViaProxies(targetUrl);
+      if (!txt) return null;
+      try {
+        const json = JSON.parse(txt);
+        const score = json && json.fear_and_greed && json.fear_and_greed.score;
+        return typeof score === 'number' && !isNaN(score) ? score : null;
+      } catch (err) {
+        return null;
       }
-      return null;
     }
 
     function computeWilderRsiArray(closes, period) {
@@ -1636,6 +1813,89 @@
       return rsis;
     }
 
+    function buildFull6MSeriesFromOhlcRows(ticker, rawRows, vixMap, latestCnnFg) {
+      if (!rawRows || rawRows.length < 200) return null;
+      // 날짜별 중복 제거 및 오름차순 정렬
+      const dedupMap = {};
+      rawRows.forEach(r => { dedupMap[r.date] = r; });
+      const rows = Object.values(dedupMap).sort((a, b) => a.date.localeCompare(b.date));
+      if (rows.length < 200) return null;
+
+      const closeArr = rows.map(r => r.close);
+      const dailyRsi = computeWilderRsiArray(closeArr, 14);
+
+      const weeklyCloses = [];
+      const weeklyIdxMap = [];
+      for (let i = 0; i < closeArr.length; i++) {
+        if (i % 5 === 4 || i === closeArr.length - 1) {
+          weeklyIdxMap.push(weeklyCloses.length);
+          weeklyCloses.push(closeArr[i]);
+        } else {
+          weeklyIdxMap.push(Math.max(0, weeklyCloses.length - 1));
+        }
+      }
+      const weeklyRsiArr = computeWilderRsiArray(weeklyCloses, 14);
+
+      const out = [];
+      let lastVix = 23.57;
+      const vixHistory = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (vixMap && typeof vixMap[r.date] === 'number') {
+          lastVix = vixMap[r.date];
+        }
+        vixHistory.push(lastVix);
+
+        if (i < 199) continue;
+
+        const slice200 = closeArr.slice(i - 199, i + 1);
+        const ma200 = slice200.reduce((a, b) => a + b, 0) / 200;
+        const rawMa = ((r.close / ma200) - 1) * 100;
+
+        const slice252 = closeArr.slice(Math.max(0, i - 251), i + 1);
+        const high252 = Math.max(...slice252);
+        const rawDd = ((r.close / high252) - 1) * 100;
+
+        const vixSlice = vixHistory.slice(Math.max(0, i - 199), i + 1);
+        const vixMa = vixSlice.reduce((a, b) => a + b, 0) / vixSlice.length;
+        const rawVx = vixMa > 0 ? ((lastVix / vixMa) - 1) * 100 : 0;
+
+        const rawRd = dailyRsi[i];
+        const rawRw = weeklyRsiArr[weeklyIdxMap[i]] || rawRd;
+
+        const sDd = clampScore(rawDd, 0, -12);
+        const sRw = clampScore(rawRw, 70, 30);
+        const sRd = clampScore(rawRd, 70, 30);
+        const sVx = clampScore(rawVx, -10, 40);
+        const sMa = clampScore(rawMa, 12, -12);
+        const estScoreFg = (sDd * 0.30 + sRw * 0.20 + sRd * 0.10 + sVx * 0.15 + sMa * 0.15) / 0.90;
+        let rawFg = 100 - estScoreFg;
+
+        if (i === rows.length - 1 && typeof latestCnnFg === 'number') {
+          rawFg = latestCnnFg;
+        }
+
+        const prevClose = i > 0 ? rows[i - 1].close : r.open;
+        out.push(
+          buildRecord(
+            r.date,
+            ticker,
+            r.close,
+            rawDd,
+            rawRw,
+            rawRd,
+            rawVx,
+            rawMa,
+            rawFg,
+            { open: r.open, high: r.high, low: r.low, prevClose, ma200 }
+          )
+        );
+      }
+
+      return trimToLast6Months(out);
+    }
+
     function buildFull6MSeriesFromYahooResult(ticker, chartData, vixMap, latestCnnFg) {
       const ts = chartData.timestamp || [];
       const q = (chartData.indicators && chartData.indicators.quote && chartData.indicators.quote[0]) || {};
@@ -1649,7 +1909,7 @@
         const c = closes[i];
         if (typeof c !== 'number' || isNaN(c)) continue;
         const dt = new Date(ts[i] * 1000);
-        const dateStr = dt.toISOString().slice(0, 10);
+        const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(dt);
         const o = typeof opens[i] === 'number' && !isNaN(opens[i]) ? opens[i] : c;
         const h = typeof highs[i] === 'number' && !isNaN(highs[i]) ? highs[i] : Math.max(o, c);
         const l = typeof lows[i] === 'number' && !isNaN(lows[i]) ? lows[i] : Math.min(o, c);
@@ -1729,7 +1989,7 @@
         );
       }
 
-      return out.slice(-133);
+      return trimToLast6Months(out);
     }
 
     async function fetchLatest6MData() {
@@ -1742,62 +2002,83 @@
         btn.classList.add('opacity-70', 'cursor-wait');
         btn.textContent = '조회 중...';
       }
-      if (statusLabel) statusLabel.textContent = '최근 6개월 시세 불러오는 중...';
+      if (statusLabel) statusLabel.textContent = '실시간 시장 시세 조회 중...';
       if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
 
       const kst = getKstNow();
-      const targetUsDate = getLatestClosedUsMarketDate(kst);
       const timeStr = `${formatYmd(kst)} ${String(kst.getHours()).padStart(2, '0')}:${String(kst.getMinutes()).padStart(2, '0')} KST`;
-
       let fetchedOnlineCount = 0;
 
+      // 1) 같은 GitHub Pages 서버의 crema_data.json 확인 (Actions 연동 시)
       try {
-        const [vixResult, latestCnnFg] = await Promise.all([
-          fetchYahooChartWithCorsFallback('^VIX'),
-          fetchCnnFearGreedWithCorsFallback()
-        ]);
-
-        const vixMap = {};
-        if (vixResult && vixResult.timestamp && vixResult.indicators && vixResult.indicators.quote) {
-          const vts = vixResult.timestamp;
-          const vcs = vixResult.indicators.quote[0].close || [];
-          for (let i = 0; i < vts.length; i++) {
-            if (typeof vcs[i] === 'number' && !isNaN(vcs[i])) {
-              const d = new Date(vts[i] * 1000).toISOString().slice(0, 10);
-              vixMap[d] = vcs[i];
+        const localJsonRes = await fetchWithTimeout(`./crema_data.json?t=${Date.now()}`, 4000);
+        if (localJsonRes.ok) {
+          const jsonPayload = await localJsonRes.json();
+          if (jsonPayload && jsonPayload.QQQ && jsonPayload.QQQ.length >= 100) {
+            const jsonLast = getLatestDateInDataset(jsonPayload);
+            const curLast = getLatestDateInDataset(datasetByTicker);
+            if (jsonLast >= curLast) {
+              SUPPORTED_TICKERS.forEach(t => {
+                if (Array.isArray(jsonPayload[t]) && jsonPayload[t].length >= 100) {
+                  datasetByTicker[t] = trimToLast6Months(jsonPayload[t]);
+                  fetchedOnlineCount++;
+                }
+              });
             }
           }
         }
+      } catch (e) {
+        // crema_data.json 미존재 시 실시간 프록시 순차 조회로 진행
+      }
 
-        const tickerResults = await Promise.all(
-          SUPPORTED_TICKERS.map(t => fetchYahooChartWithCorsFallback(t))
-        );
+      // 2) 순차 시세 조회 (동시 요청 429 차단 방지를 위해 현재 선택 종목부터 순차 요청)
+      if (fetchedOnlineCount === 0) {
+        try {
+          const vixResult = await fetchYahooChartWithCorsFallback('^VIX');
+          await sleepMs(180);
+          const latestCnnFg = await fetchCnnFearGreedWithCorsFallback();
 
-        SUPPORTED_TICKERS.forEach((ticker, idx) => {
-          const chartData = tickerResults[idx];
-          if (chartData) {
-            const full6M = buildFull6MSeriesFromYahooResult(ticker, chartData, vixMap, latestCnnFg);
-            if (full6M && full6M.length >= 100) {
-              datasetByTicker[ticker] = full6M;
+          const vixMap = {};
+          if (vixResult && vixResult.timestamp && vixResult.indicators && vixResult.indicators.quote) {
+            const vts = vixResult.timestamp;
+            const vcs = vixResult.indicators.quote[0].close || [];
+            for (let i = 0; i < vts.length; i++) {
+              if (typeof vcs[i] === 'number' && !isNaN(vcs[i])) {
+                const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(vts[i] * 1000));
+                vixMap[d] = vcs[i];
+              }
+            }
+          }
+
+          const orderedTickers = [
+            currentTicker,
+            ...SUPPORTED_TICKERS.filter(t => t !== currentTicker)
+          ];
+
+          for (const t of orderedTickers) {
+            await sleepMs(200);
+            let built = null;
+            const yh = await fetchYahooChartWithCorsFallback(t);
+            if (yh) {
+              built = buildFull6MSeriesFromYahooResult(t, yh, vixMap, latestCnnFg);
+            }
+            if (!built || built.length < 100) {
+              const stooqRows = await fetchStooqOhlcRows(t.toLowerCase() + '.us');
+              if (stooqRows) {
+                built = buildFull6MSeriesFromOhlcRows(t, stooqRows, vixMap, latestCnnFg);
+              }
+            }
+            if (built && built.length >= 100) {
+              datasetByTicker[t] = built;
               fetchedOnlineCount++;
             }
           }
-        });
-      } catch (e) {
-        // 네트워크 제한 시 아래 로컬 롤링 보완 로직 실행
-      }
-
-      if (fetchedOnlineCount === 0) {
-        ensureRolling6MWindowUpTo(targetUsDate);
+        } catch (e) {
+          // 프록시 차단 시 기존 검증 데이터 보존
+        }
       }
 
       saveAllData();
-      try {
-        localStorage.setItem(LAST_QUERY_TIME_KEY, timeStr);
-      } catch (e) {
-        // 스토리지 제한 무시
-      }
-
       const series = datasetByTicker[currentTicker] || [];
       selectedDayIndex = series.length - 1;
       renderDashboard();
@@ -1807,16 +2088,110 @@
         btn.classList.remove('opacity-70', 'cursor-wait');
         btn.textContent = '조회하기';
       }
-      if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-      if (statusLabel) statusLabel.textContent = `최근 조회: ${timeStr}`;
-      document.getElementById('lastSyncTimestampLabel').textContent = `최근 조회: ${timeStr}`;
 
       const latestDate = getLatestDateInDataset(datasetByTicker);
-      showToast(
-        fetchedOnlineCount > 0
-          ? `실시간 최근 6개월 데이터(${fetchedOnlineCount}종목, 최신 ${latestDate})를 가져왔습니다.`
-          : `최신 기준일(${latestDate}) 최근 6개월 데이터를 불러왔습니다.`
+      if (fetchedOnlineCount > 0) {
+        try {
+          localStorage.setItem(LAST_QUERY_TIME_KEY, timeStr);
+        } catch (e) {}
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        if (statusLabel) statusLabel.textContent = `실시간 갱신 완료 (${latestDate})`;
+        document.getElementById('lastSyncTimestampLabel').textContent = `최근 조회: ${timeStr}`;
+        showToast(`실제 시장 최근 6개월 데이터(${fetchedOnlineCount}종목, 최신 ${latestDate})를 불러왔습니다.`);
+      } else {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        if (statusLabel) statusLabel.textContent = `시세 서버 차단 · 기준일 ${latestDate} 유지`;
+        document.getElementById('lastSyncTimestampLabel').textContent = `데이터 기준: ${latestDate} (연결 실패)`;
+        showToast(`외부 시세 프록시 응답이 차단되어 가격이 바뀌지 않았습니다(기준일 ${latestDate}). 우측 '시세 직접 입력'을 이용해 주세요.`);
+      }
+    }
+
+    function openManualQuoteModal() {
+      const series = datasetByTicker[currentTicker] || [];
+      const latest = series[series.length - 1];
+      document.getElementById('manualModalTitle').textContent = `당일 시세 직접 입력 (${currentTicker})`;
+      if (latest) {
+        document.getElementById('mqDate').value = latest.date;
+        document.getElementById('mqOpen').value = latest.open;
+        document.getElementById('mqHigh').value = latest.high;
+        document.getElementById('mqLow').value = latest.low;
+        document.getElementById('mqClose').value = latest.close;
+      }
+      const modal = document.getElementById('manualQuoteModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeManualQuoteModal() {
+      const modal = document.getElementById('manualQuoteModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveManualQuoteModal() {
+      const dateStr = (document.getElementById('mqDate').value || '').trim();
+      const openVal = parseFloat(document.getElementById('mqOpen').value);
+      const highVal = parseFloat(document.getElementById('mqHigh').value);
+      const lowVal = parseFloat(document.getElementById('mqLow').value);
+      const closeVal = parseFloat(document.getElementById('mqClose').value);
+      const vixVal = parseFloat(document.getElementById('mqVix').value);
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || isNaN(closeVal) || closeVal <= 0) {
+        showToast('날짜와 종가를 올바르게 입력해 주세요.');
+        return;
+      }
+
+      const list = (datasetByTicker[currentTicker] || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const existingIdx = list.findIndex(r => r.date === dateStr);
+      const prevRow = existingIdx > 0
+        ? list[existingIdx - 1]
+        : (existingIdx === 0 ? list[0] : list[list.length - 1]);
+
+      const o = isNaN(openVal) ? closeVal : openVal;
+      const h = isNaN(highVal) ? Math.max(o, closeVal) : highVal;
+      const l = isNaN(lowVal) ? Math.min(o, closeVal) : lowVal;
+
+      const closesForMa = list.filter(r => r.date < dateStr).map(r => r.close);
+      closesForMa.push(closeVal);
+      const highRef = Math.max(...closesForMa, closeVal);
+      const rawDd = ((closeVal / highRef) - 1) * 100;
+
+      const ma200Base = prevRow ? prevRow.ma200 : closeVal;
+      const rawMa = ma200Base > 0 ? ((closeVal / ma200Base) - 1) * 100 : 0;
+
+      const pctMove = prevRow && prevRow.close > 0 ? ((closeVal - prevRow.close) / prevRow.close) * 100 : 0;
+      const rawRd = Math.max(10, Math.min(90, (prevRow ? prevRow.rawRd : 50) + pctMove * 0.7));
+      const rawRw = Math.max(15, Math.min(85, (prevRow ? prevRow.rawRw : 50) + pctMove * 0.35));
+      const rawVx = !isNaN(vixVal) && vixVal > 0 ? ((vixVal / 18.21) - 1) * 100 : (prevRow ? prevRow.rawVx : 0);
+      const rawFg = Math.max(5, Math.min(95, (prevRow ? prevRow.rawFg : 50) + pctMove * 0.9));
+
+      const newRec = buildRecord(
+        dateStr,
+        currentTicker,
+        closeVal,
+        rawDd,
+        rawRw,
+        rawRd,
+        rawVx,
+        rawMa,
+        rawFg,
+        { open: o, high: h, low: l, prevClose: prevRow ? prevRow.close : o, ma200: ma200Base }
       );
+
+      if (existingIdx >= 0) {
+        list[existingIdx] = newRec;
+      } else {
+        list.push(newRec);
+        list.sort((a, b) => a.date.localeCompare(b.date));
+      }
+      list = trimToLast6Months(list);
+      datasetByTicker[currentTicker] = list;
+      saveAllData();
+
+      selectedDayIndex = list.findIndex(r => r.date === dateStr);
+      renderDashboard();
+      closeManualQuoteModal();
+      showToast(`${currentTicker} (${dateStr}) 시세 $${closeVal.toFixed(2)}를 반영했습니다.`);
     }
 
     // ========================================================================

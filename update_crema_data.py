@@ -123,7 +123,13 @@ def build_ticker_records(ui_key: str, yf_symbol: str, vix_close: pd.Series, late
         + df["scoreFg"] * 0.10
     )
 
-    recent = df.dropna(subset=["ma200", "cremaIndex"]).tail(133)
+    valid_df = df.dropna(subset=["ma200", "cremaIndex"])
+    if not valid_df.empty:
+        latest_dt = valid_df.index.max()
+        cutoff_dt = latest_dt - pd.DateOffset(months=6)
+        recent = valid_df[valid_df.index >= cutoff_dt]
+    else:
+        recent = valid_df
     records = []
     for dt, row in recent.iterrows():
         records.append({
