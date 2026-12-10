@@ -2,8 +2,9 @@ name: Daily Crema Index 6M Data Update
 
 on:
   schedule:
-    - cron: '0 22 * * 1-5' # 매일 07:00 KST (화~토, 미국 정규장 마감 직후 자동 실행)
-  workflow_dispatch: # GitHub 웹/모바일에서 원할 때 수동으로 데이터 갱신 실행 가능
+    - cron: '17 22 * * 1-5' # 매일 07:17 KST
+    - cron: '37 23 * * 1-5' # 백업: 매일 08:37 KST
+  workflow_dispatch:
 
 permissions:
   contents: write
